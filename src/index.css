@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Estilos customizados para o DesossaPro */
+@layer base {
+  body {
+    @apply bg-base-100 text-base-content;
+  }
+}
+
+@layer components {
+  .card-custom {
+    @apply card bg-base-100 shadow-xl;
+  }
+  
+  .btn-primary-custom {
+    @apply btn btn-primary;
+  }
+  
+  .table-custom {
+    @apply table table-zebra w-full;
+  }
+}
