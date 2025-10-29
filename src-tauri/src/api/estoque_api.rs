@@ -244,3 +244,36 @@ pub async fn get_alertas_estoque_baixo(
         Err(e) => Err(format!("Erro ao verificar alertas: {}", e)),
     }
 }
+
+// Comando temporário para debug - verificar dados no banco
+#[tauri::command]
+pub async fn debug_database_counts(
+    pool: State<'_, SqlitePool>,
+) -> Result<String, String> {
+    let nfe_count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM nfe_entradas")
+        .fetch_one(pool.inner())
+        .await
+        .map_err(|e| format!("Erro ao contar NFEs: {}", e))?;
+
+    let estoque_entrada_count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM estoque_entrada")
+        .fetch_one(pool.inner())
+        .await
+        .map_err(|e| format!("Erro ao contar estoque entrada: {}", e))?;
+
+    let estoque_cortes_count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM estoque_cortes")
+        .fetch_one(pool.inner())
+        .await
+        .map_err(|e| format!("Erro ao contar estoque cortes: {}", e))?;
+
+    let movimentacoes_count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM movimentacoes")
+        .fetch_one(pool.inner())
+        .await
+        .map_err(|e| format!("Erro ao contar movimentações: {}", e))?;
+
+    let result = format!(
+        "Contadores do banco:\n- NFEs: {}\n- Estoque Entrada: {}\n- Estoque Cortes: {}\n- Movimentações: {}",
+        nfe_count, estoque_entrada_count, estoque_cortes_count, movimentacoes_count
+    );
+
+    Ok(result)
+}

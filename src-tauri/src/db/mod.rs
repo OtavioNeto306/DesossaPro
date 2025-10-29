@@ -6,19 +6,29 @@ pub mod models;
 pub mod queries;
 
 pub async fn init_database() -> Result<SqlitePool> {
-    let database_url = "sqlite:desossapro.db";
+    let database_url = "sqlite:desossapro.db?mode=rwc";
     
     // Cria o banco se não existir
-    if !Sqlite::database_exists(database_url).await.unwrap_or(false) {
+    if !Sqlite::database_exists("sqlite:desossapro.db").await.unwrap_or(false) {
         println!("Criando banco de dados...");
-        match Sqlite::create_database(database_url).await {
+        match Sqlite::create_database("sqlite:desossapro.db").await {
             Ok(_) => println!("Banco de dados criado com sucesso."),
-            Err(error) => panic!("Erro ao criar banco: {}", error),
+            Err(error) => {
+                eprintln!("Erro ao criar banco: {}", error);
+                return Err(error.into());
+            }
         }
     }
 
-    // Conecta ao banco
-    let pool = SqlitePool::connect(database_url).await?;
+    // Conecta ao banco com configurações otimizadas
+    let pool = SqlitePool::connect_with(
+        sqlx::sqlite::SqliteConnectOptions::new()
+            .filename("desossapro.db")
+            .create_if_missing(true)
+            .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
+            .synchronous(sqlx::sqlite::SqliteSynchronous::Normal)
+            .busy_timeout(std::time::Duration::from_secs(30))
+    ).await?;
     
     // Executa as migrações
     create_tables(&pool).await?;

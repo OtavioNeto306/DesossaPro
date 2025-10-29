@@ -8,6 +8,13 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Carrega variáveis de ambiente do arquivo .env
+    if let Err(e) = dotenv::dotenv() {
+        println!("Aviso: Não foi possível carregar arquivo .env: {}", e);
+    } else {
+        println!("Arquivo .env carregado com sucesso!");
+    }
+    
     // Configura variáveis de ambiente se não estiverem definidas
     if env::var("DATABASE_URL").is_err() {
         env::set_var("DATABASE_URL", "sqlite:desossapro.db");
@@ -47,6 +54,7 @@ pub fn run() {
             api::ajustar_estoque,
             api::registrar_perda_estoque,
             api::get_alertas_estoque_baixo,
+            api::debug_database_counts,
             
             // Desossa API
             api::executar_desossa,

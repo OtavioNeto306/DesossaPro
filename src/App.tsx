@@ -4,6 +4,8 @@ import NotificationContainer from './components/NotificationContainer';
 import Dashboard from './pages/Dashboard';
 import XMLImport from './pages/XMLImport';
 import Estoque from './pages/Estoque';
+import Desossa from './pages/Desossa';
+import Licenciamento from './pages/Licenciamento';
 import LoadingSpinner from './components/LoadingSpinner';
 
 function App() {
@@ -18,12 +20,7 @@ function App() {
       case 'estoque':
         return <Estoque />;
       case 'desossa':
-        return (
-          <div className="text-center py-20">
-            <h2 className="text-2xl font-bold mb-4">🥩 Módulo de Desossa</h2>
-            <p className="text-base-content/70">Em desenvolvimento...</p>
-          </div>
-        );
+        return <Desossa />;
       case 'relatorios':
         return (
           <div className="text-center py-20">
@@ -32,12 +29,7 @@ function App() {
           </div>
         );
       case 'licenciamento':
-        return (
-          <div className="text-center py-20">
-            <h2 className="text-2xl font-bold mb-4">🔑 Licenciamento</h2>
-            <p className="text-base-content/70">Em desenvolvimento...</p>
-          </div>
-        );
+        return <Licenciamento />;
       default:
         return <Dashboard />;
     }

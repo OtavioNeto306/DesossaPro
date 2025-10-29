@@ -64,16 +64,18 @@ export interface Movimentacao {
 
 // Tipos para Desossa
 export interface DesossaResult {
+  tipo_peca: string;
+  quantidade_original: number;
   cortes_gerados: CorteGerado[];
-  total_processado: number;
-  total_valor: number;
+  perda_total: number;
+  rendimento_total: number;
 }
 
 export interface CorteGerado {
-  tipo_corte: string;
+  nome_corte: string;
   quantidade_kg: number;
-  valor_unitario: number;
-  valor_total: number;
+  percentual_rendimento: number;
+  valor_estimado: number;
 }
 
 export interface ReceitaDesossa {
@@ -97,6 +99,18 @@ export interface LicenseResponse {
   expires_at?: string;
   features: string[];
   message: string;
+}
+
+export interface FeatureInfo {
+  name: string;
+  description: string;
+  enabled: boolean;
+}
+
+export interface LicenseUsage {
+  current_users: number;
+  max_users: number;
+  usage_percentage: number;
 }
 
 // Tipos para Alertas
@@ -133,6 +147,15 @@ export interface XmlPreview {
   valor_total: number;
   itens_carne: number;
   valor_carne: number;
+}
+
+// Tipos para resultado de importação XML
+export interface ImportResult {
+  success: boolean;
+  message: string;
+  items_imported: number;
+  total_value: number;
+  total_weight: number;
 }
 
 // Tipos para formulários

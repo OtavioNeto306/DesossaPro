@@ -8,10 +8,12 @@ import type {
   ResumoEstoque,
   DesossaResult,
   LicenseStatus,
+  LicenseUsage,
   AlertaEstoque,
   RendimentoPeriodo,
   MargemCorte,
   XmlPreview,
+  ImportResult,
   VendaForm,
   AjusteEstoqueForm,
   DesossaForm,
@@ -20,7 +22,22 @@ import type {
 
 // Verificar se estamos no contexto Tauri
 const isTauriContext = () => {
-  return typeof window !== 'undefined' && window.__TAURI__ !== undefined;
+  const hasWindow = typeof window !== 'undefined';
+  const hasTauri = hasWindow && window.__TAURI__ !== undefined;
+  const hasInvoke = hasWindow && typeof window.__TAURI__?.core?.invoke === 'function';
+  
+  console.log('Tauri Context Check:', {
+    hasWindow,
+    hasTauri,
+    hasInvoke,
+    windowTauri: hasWindow ? !!window.__TAURI__ : false,
+    tauriObject: hasWindow ? window.__TAURI__ : null,
+    tauriCore: hasWindow && window.__TAURI__ ? window.__TAURI__.core : null,
+    invokeFunction: hasWindow && window.__TAURI__?.core ? typeof window.__TAURI__.core.invoke : 'not-available',
+    userAgent: hasWindow ? navigator.userAgent : 'no-window'
+  });
+  
+  return hasWindow && hasTauri && hasInvoke;
 };
 
 export const useTauri = () => {
@@ -28,24 +45,29 @@ export const useTauri = () => {
   const [error, setError] = useState<string | null>(null);
 
   const handleInvoke = useCallback(async <T>(command: string, args?: any): Promise<T> => {
-    if (!isTauriContext()) {
-      // Retornar dados mock quando não estiver no contexto Tauri
-      console.warn(`Tauri context not available. Mock data returned for command: ${command}`);
-      return getMockData<T>(command, args);
+    const tauriAvailable = isTauriContext();
+    
+    // Sempre tentar usar invoke primeiro, independente da detecção do contexto
+    if (typeof window !== 'undefined' && typeof invoke === 'function') {
+      console.log(`Tentando invoke para comando: ${command}`);
+      setLoading(true);
+      setError(null);
+      try {
+        const result = await invoke<T>(command, args);
+        console.log(`Sucesso no invoke para comando: ${command}`);
+        return result;
+      } catch (err) {
+        console.error(`Erro no invoke para comando ${command}:`, err);
+        setError(err instanceof Error ? err.message : 'Erro desconhecido');
+        throw err;
+      } finally {
+        setLoading(false);
+      }
     }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await invoke<T>(command, args);
-      return result;
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Erro desconhecido';
-      setError(errorMessage);
-      throw new Error(errorMessage);
-    } finally {
-      setLoading(false);
-    }
+    
+    // Se chegou aqui, invoke não está disponível - usar mock
+    console.warn(`Invoke não disponível. Mock data returned for command: ${command}`);
+    return getMockData<T>(command, args);
   }, []);
 
   // Função para retornar dados mock durante desenvolvimento
@@ -147,16 +169,11 @@ export const useTauri = () => {
       case 'import_xml_file':
         // Simula importação de arquivo XML NFe
         return {
-          id: Date.now(),
-          numero_nfe: '000123456',
-          serie: '001',
-          data_emissao: new Date().toISOString(),
-          cnpj_emitente: '12345678000199',
-          nome_emitente: 'Frigorífico São João Ltda',
-          valor_total: 15750.80,
-          xml_path: 'mock_path.xml',
-          processado: true,
-          created_at: new Date().toISOString()
+          success: true,
+          message: 'NFe importada com sucesso! 3 itens de carne adicionados ao estoque.',
+          items_imported: 3,
+          total_value: 12450.60,
+          total_weight: 125.5
         } as T;
       
       default:
@@ -166,8 +183,8 @@ export const useTauri = () => {
   };
 
   // XML API
-  const importXmlFile = useCallback(async (filePath: string): Promise<NfeEntrada> => {
-    return handleInvoke<NfeEntrada>('import_xml_file', { filePath });
+  const importXmlFile = useCallback(async (filePath: string): Promise<ImportResult> => {
+    return handleInvoke<ImportResult>('import_xml_file', { filePath });
   }, [handleInvoke]);
 
   const validateXmlFile = useCallback(async (filePath: string): Promise<boolean> => {
@@ -245,14 +262,14 @@ export const useTauri = () => {
   }, [handleInvoke]);
 
   const simularDesossa = useCallback(async (
-    tipoPeca: string,
-    quantidadeKg: number,
-    valorUnitario: number
+    tipo_peca: string,
+    quantidade_kg: number,
+    valor_unitario: number
   ): Promise<DesossaResult> => {
     return handleInvoke<DesossaResult>('simular_desossa', {
-      tipoPeca,
-      quantidadeKg,
-      valorUnitario
+      tipo_peca,
+      quantidade_kg,
+      valor_unitario
     });
   }, [handleInvoke]);
 
@@ -277,8 +294,17 @@ export const useTauri = () => {
     return handleInvoke<string[]>('get_available_features');
   }, [handleInvoke]);
 
-  const deactivateLicense = useCallback(async (): Promise<void> => {
-    return handleInvoke<void>('deactivate_license');
+  const deactivateLicense = useCallback(async (): Promise<string> => {
+    return handleInvoke<string>('deactivate_license');
+  }, [handleInvoke]);
+
+  const getLicenseUsage = useCallback(async (): Promise<LicenseUsage> => {
+    return handleInvoke<LicenseUsage>('get_license_usage');
+  }, [handleInvoke]);
+
+  // Debug function
+  const debugDatabaseCounts = useCallback(async (): Promise<string> => {
+    return handleInvoke<string>('debug_database_counts');
   }, [handleInvoke]);
 
   return {
@@ -310,5 +336,8 @@ export const useTauri = () => {
     checkFeatureEnabled,
     getAvailableFeatures,
     deactivateLicense,
+    getLicenseUsage,
+    // Debug
+    debugDatabaseCounts,
   };
 };

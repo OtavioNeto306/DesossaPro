@@ -246,7 +246,7 @@ impl LicensingService {
     }
 
     async fn get_current_license(&self, pool: &SqlitePool) -> Result<Licenca> {
-        let query = "SELECT * FROM licencas WHERE ativa = true LIMIT 1";
+        let query = "SELECT * FROM licencas WHERE status = 'ativa' LIMIT 1";
         
         let row = sqlx::query(query)
             .fetch_optional(pool)

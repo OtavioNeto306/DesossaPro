@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useTauri, useNotifications } from '../hooks';
-import { formatCurrency, formatCNPJ, formatDate } from '../utils';
+import { formatCurrency, formatCNPJ, formatDate, parseNFeXML, validateNFeXML } from '../utils';
 import LoadingSpinner from '../components/LoadingSpinner';
-import type { XmlPreview, NfeEntrada } from '../types';
+import type { XmlPreview, ImportResult } from '../types';
 
 // Função para verificar se estamos no contexto Tauri
 const isTauriContext = () => {
@@ -16,7 +16,7 @@ const XMLImport: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<string>('');
   const [preview, setPreview] = useState<XmlPreview | null>(null);
   const [isValid, setIsValid] = useState<boolean>(false);
-  const [imported, setImported] = useState<NfeEntrada | null>(null);
+  const [imported, setImported] = useState<ImportResult | null>(null);
 
   const handleFileSelect = async () => {
     try {
@@ -34,12 +34,63 @@ const XMLImport: React.FC = () => {
         });
         selected = result && typeof result === 'string' ? result : null;
       } else {
-        // Simular seleção de arquivo no navegador
-        selected = 'exemplo_nfe_123456.xml';
-        showSuccess('Modo Demo', 'Arquivo XML de exemplo carregado para demonstração');
+        // Criar input de arquivo para o navegador
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.xml';
+        input.style.display = 'none';
+        
+        return new Promise<void>((resolve) => {
+           input.onchange = async (e) => {
+             const file = (e.target as HTMLInputElement).files?.[0];
+             if (file) {
+               selected = file.name;
+               setSelectedFile(selected);
+               setPreview(null);
+               setIsValid(false);
+               setImported(null);
+               
+               showSuccess('Arquivo Selecionado', `${file.name} selecionado`);
+               
+               try {
+                 // Validar arquivo XML real
+                 const valid = await validateNFeXML(file);
+                 setIsValid(valid);
+                 
+                 if (valid) {
+                   // Gerar preview com dados reais do XML
+                   const previewData = await parseNFeXML(file);
+                   if (previewData) {
+                     setPreview(previewData);
+                     showSuccess('Sucesso', `XML válido! Encontrados ${previewData.itens_carne} itens de carne`);
+                   } else {
+                     setIsValid(false);
+                     showError('Erro', 'Não foi possível processar o conteúdo do XML');
+                   }
+                 } else {
+                   showError('Erro', 'Arquivo XML inválido ou não é uma NFe');
+                 }
+               } catch (error) {
+                 console.error('Erro ao processar XML:', error);
+                 setIsValid(false);
+                 showError('Erro', 'Falha ao processar arquivo XML');
+               }
+             }
+             document.body.removeChild(input);
+             resolve();
+           };
+          
+          input.oncancel = () => {
+            document.body.removeChild(input);
+            resolve();
+          };
+          
+          document.body.appendChild(input);
+          input.click();
+        });
       }
 
-      if (selected) {
+      if (selected && isTauriContext()) {
         setSelectedFile(selected);
         setPreview(null);
         setIsValid(false);
@@ -53,9 +104,7 @@ const XMLImport: React.FC = () => {
           // Gerar preview
           const previewData = await previewXmlFile(selected);
           setPreview(previewData);
-          if (isTauriContext()) {
-            showSuccess('Sucesso', 'Arquivo XML válido carregado');
-          }
+          showSuccess('Sucesso', 'Arquivo XML válido carregado');
         } else {
           showError('Erro', 'Arquivo XML inválido ou não contém itens de carne');
         }
@@ -134,7 +183,7 @@ const XMLImport: React.FC = () => {
               {selectedFile && (
                 <div className="flex items-center space-x-2">
                   <span className="text-sm text-base-content/70">
-                    {selectedFile.split('\\').pop()}
+                    📄 {selectedFile.split(/[\\\/]/).pop()}
                   </span>
                   {isValid ? (
                     <span className="badge badge-success">✅ Válido</span>
@@ -174,7 +223,7 @@ const XMLImport: React.FC = () => {
                   <label className="label">
                     <span className="label-text font-semibold">Emitente</span>
                   </label>
-                  <p>{preview.emitente}</p>
+                  <p>{preview.nome_emitente}</p>
                 </div>
                 
                 <div>
@@ -209,6 +258,68 @@ const XMLImport: React.FC = () => {
               </div>
             </div>
             
+            {/* Lista de Itens Encontrados */}
+            {preview.itens && preview.itens.length > 0 && (
+              <div className="mt-6">
+                <h3 className="text-lg font-semibold mb-3">📦 Itens Encontrados ({preview.total_itens} total)</h3>
+                <div className="overflow-x-auto max-h-60">
+                  <table className="table table-zebra table-sm">
+                    <thead>
+                      <tr>
+                        <th>Código</th>
+                        <th>Descrição</th>
+                        <th>Qtd</th>
+                        <th>Peso (kg)</th>
+                        <th>Valor Unit.</th>
+                        <th>Valor Total</th>
+                        <th>Tipo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preview.itens.map((item, index) => {
+                        const isCarne = item.descricao.toLowerCase().includes('carne') || 
+                                       item.descricao.toLowerCase().includes('boi') || 
+                                       item.descricao.toLowerCase().includes('bovino') || 
+                                       item.descricao.toLowerCase().includes('suino') || 
+                                       item.descricao.toLowerCase().includes('frango') || 
+                                       item.descricao.toLowerCase().includes('ave') ||
+                                       item.descricao.toLowerCase().includes('costela') ||
+                                       item.descricao.toLowerCase().includes('alcatra') ||
+                                       item.descricao.toLowerCase().includes('picanha') ||
+                                       item.descricao.toLowerCase().includes('contrafile') ||
+                                       item.descricao.toLowerCase().includes('file');
+                        
+                        return (
+                          <tr key={index} className={isCarne ? 'bg-primary/10' : ''}>
+                            <td className="font-mono text-xs">{item.codigo}</td>
+                            <td className="max-w-xs truncate" title={item.descricao}>
+                              {item.descricao}
+                            </td>
+                            <td>{item.quantidade.toFixed(2)}</td>
+                            <td>{item.peso?.toFixed(2) || '-'}</td>
+                            <td>{formatCurrency(item.valor_unitario)}</td>
+                            <td>{formatCurrency(item.valor_total)}</td>
+                            <td>
+                              {isCarne ? (
+                                <span className="badge badge-primary badge-sm">🥩 Carne</span>
+                              ) : (
+                                <span className="badge badge-ghost badge-sm">Outros</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                
+                <div className="mt-3 text-sm text-base-content/70">
+                  <p>💡 <strong>Itens de carne</strong> serão automaticamente adicionados ao estoque após a importação</p>
+                  <p>📊 <strong>Peso total de carne:</strong> {preview.peso_total.toFixed(2)} kg</p>
+                </div>
+              </div>
+            )}
+            
             <div className="card-actions justify-end mt-6">
               <button 
                 onClick={handleImport}
@@ -226,22 +337,31 @@ const XMLImport: React.FC = () => {
       {imported && (
         <div className="card bg-base-100 shadow-xl border-2 border-success">
           <div className="card-body">
-            <h2 className="card-title text-success">✅ NFe Importada com Sucesso!</h2>
+            <h2 className="card-title text-success">
+              {imported.success ? '✅ Importação Concluída!' : '❌ Erro na Importação'}
+            </h2>
             
-            <div className="alert alert-success">
+            <div className={`alert ${imported.success ? 'alert-success' : 'alert-error'}`}>
               <div>
-                <h4 className="font-semibold">NFe #{imported.numero_nfe}/{imported.serie}</h4>
-                <p>Valor: {formatCurrency(imported.valor_total)}</p>
-                <p>Emitente: {imported.nome_emitente}</p>
-                <p>Data: {formatDate(imported.data_emissao)}</p>
+                <h4 className="font-semibold">{imported.message}</h4>
+                {imported.success && (
+                  <div className="mt-2 space-y-1">
+                    <p><strong>Itens importados:</strong> {imported.items_imported}</p>
+                    <p><strong>Peso total:</strong> {imported.total_weight.toFixed(2)} kg</p>
+                    <p><strong>Valor total:</strong> {formatCurrency(imported.total_value)}</p>
+                  </div>
+                )}
               </div>
             </div>
             
-            <div className="text-sm text-base-content/70">
-              <p>• NFe registrada no banco de dados</p>
-              <p>• Itens de carne adicionados ao estoque de entrada</p>
-              <p>• Movimentações de entrada registradas</p>
-            </div>
+            {imported.success && (
+              <div className="text-sm text-base-content/70">
+                <p>• NFe registrada no banco de dados</p>
+                <p>• Itens de carne adicionados ao estoque de entrada</p>
+                <p>• Movimentações de entrada registradas</p>
+                <p>• Estoque atualizado automaticamente</p>
+              </div>
+            )}
           </div>
         </div>
       )}

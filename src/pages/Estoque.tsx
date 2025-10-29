@@ -25,6 +25,14 @@ const Estoque: React.FC = () => {
   const [showPerdaModal, setShowPerdaModal] = useState(false);
   const [selectedItem, setSelectedItem] = useState<any>(null);
 
+  // Estados para filtros e busca
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterTipo, setFilterTipo] = useState('');
+  const [filterDataInicio, setFilterDataInicio] = useState('');
+  const [filterDataFim, setFilterDataFim] = useState('');
+  const [sortBy, setSortBy] = useState<'data' | 'quantidade' | 'valor'>('data');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+
   const [vendaForm, setVendaForm] = useState<VendaForm>({
     tipo_item: 'entrada',
     item_id: 0,
@@ -59,12 +67,17 @@ const Estoque: React.FC = () => {
         getMovimentacoes(50)
       ]);
       
-      setEstoqueEntrada(entrada);
-      setEstoqueCortes(cortes);
-      setMovimentacoes(movs);
+      // Garantir que sempre temos arrays válidos
+      setEstoqueEntrada(Array.isArray(entrada) ? entrada : []);
+      setEstoqueCortes(Array.isArray(cortes) ? cortes : []);
+      setMovimentacoes(Array.isArray(movs) ? movs : []);
     } catch (error) {
       showError('Erro', 'Falha ao carregar dados do estoque');
       console.error('Erro ao carregar estoque:', error);
+      // Em caso de erro, definir arrays vazios
+      setEstoqueEntrada([]);
+      setEstoqueCortes([]);
+      setMovimentacoes([]);
     }
   };
 
@@ -168,6 +181,87 @@ const Estoque: React.FC = () => {
     setShowPerdaModal(true);
   };
 
+
+
+  // Funções de filtro e ordenação
+  const filterAndSortData = (data: any[], tipo: 'entrada' | 'cortes' | 'movimentacoes') => {
+    // Verificação de segurança para garantir que data é um array
+    if (!Array.isArray(data)) {
+      return [];
+    }
+    
+    let filtered = [...data];
+
+    // Filtro por termo de busca
+    if (searchTerm) {
+      filtered = filtered.filter(item => {
+        const searchFields = tipo === 'entrada' ? [item.tipo_peca] :
+                           tipo === 'cortes' ? [item.tipo_corte] :
+                           [item.item_tipo, item.tipo_movimentacao, item.observacoes];
+        
+        return searchFields.some(field => 
+          field?.toLowerCase().includes(searchTerm.toLowerCase())
+        );
+      });
+    }
+
+    // Filtro por tipo
+    if (filterTipo) {
+      filtered = filtered.filter(item => {
+        const tipoField = tipo === 'entrada' ? item.tipo_peca :
+                         tipo === 'cortes' ? item.tipo_corte :
+                         item.tipo_movimentacao;
+        return tipoField?.toLowerCase().includes(filterTipo.toLowerCase());
+      });
+    }
+
+    // Filtro por data
+    if (filterDataInicio || filterDataFim) {
+      filtered = filtered.filter(item => {
+        const itemDate = new Date(item.created_at);
+        const inicio = filterDataInicio ? new Date(filterDataInicio) : null;
+        const fim = filterDataFim ? new Date(filterDataFim + 'T23:59:59') : null;
+        
+        return (!inicio || itemDate >= inicio) && (!fim || itemDate <= fim);
+      });
+    }
+
+    // Ordenação
+    filtered.sort((a, b) => {
+      let aValue, bValue;
+      
+      switch (sortBy) {
+        case 'data':
+          aValue = new Date(a.created_at).getTime();
+          bValue = new Date(b.created_at).getTime();
+          break;
+        case 'quantidade':
+          aValue = a.quantidade_kg || 0;
+          bValue = b.quantidade_kg || 0;
+          break;
+        case 'valor':
+          aValue = a.valor_total || a.valor_unitario || 0;
+          bValue = b.valor_total || b.valor_unitario || 0;
+          break;
+        default:
+          return 0;
+      }
+      
+      return sortOrder === 'asc' ? aValue - bValue : bValue - aValue;
+    });
+
+    return filtered;
+  };
+
+  const clearFilters = () => {
+    setSearchTerm('');
+    setFilterTipo('');
+    setFilterDataInicio('');
+    setFilterDataFim('');
+    setSortBy('data');
+    setSortOrder('desc');
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -176,6 +270,167 @@ const Estoque: React.FC = () => {
         <button onClick={loadData} className="btn btn-outline btn-sm">
           🔄 Atualizar
         </button>
+      </div>
+
+      {/* Filtros e Busca */}
+      <div className="card bg-base-100 shadow-lg">
+        <div className="card-body p-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Busca */}
+            <div className="form-control">
+              <label className="label">
+                <span className="label-text">🔍 Buscar</span>
+              </label>
+              <input
+                type="text"
+                placeholder="Digite para buscar..."
+                className="input input-bordered input-sm"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+
+            {/* Filtro por Tipo */}
+            <div className="form-control">
+              <label className="label">
+                <span className="label-text">🏷️ Tipo</span>
+              </label>
+              <input
+                type="text"
+                placeholder="Filtrar por tipo..."
+                className="input input-bordered input-sm"
+                value={filterTipo}
+                onChange={(e) => setFilterTipo(e.target.value)}
+              />
+            </div>
+
+            {/* Data Início */}
+            <div className="form-control">
+              <label className="label">
+                <span className="label-text">📅 Data Início</span>
+              </label>
+              <input
+                type="date"
+                className="input input-bordered input-sm"
+                value={filterDataInicio}
+                onChange={(e) => setFilterDataInicio(e.target.value)}
+              />
+            </div>
+
+            {/* Data Fim */}
+            <div className="form-control">
+              <label className="label">
+                <span className="label-text">📅 Data Fim</span>
+              </label>
+              <input
+                type="date"
+                className="input input-bordered input-sm"
+                value={filterDataFim}
+                onChange={(e) => setFilterDataFim(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between mt-4">
+            {/* Ordenação */}
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium">📊 Ordenar por:</span>
+              <select
+                className="select select-bordered select-sm"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'data' | 'quantidade' | 'valor')}
+              >
+                <option value="data">Data</option>
+                <option value="quantidade">Quantidade</option>
+                <option value="valor">Valor</option>
+              </select>
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+              >
+                {sortOrder === 'asc' ? '⬆️' : '⬇️'}
+              </button>
+            </div>
+
+            {/* Botão Limpar Filtros */}
+            <button
+              onClick={clearFilters}
+              className="btn btn-ghost btn-sm"
+            >
+              🗑️ Limpar Filtros
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Resumo do Estoque */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Total Estoque Entrada */}
+        <div className="stat bg-base-100 shadow-lg rounded-lg">
+          <div className="stat-figure text-primary">
+            <div className="text-3xl">🥩</div>
+          </div>
+          <div className="stat-title">Estoque Entrada</div>
+          <div className="stat-value text-primary">
+            {filterAndSortData(estoqueEntrada, 'entrada').length}
+          </div>
+          <div className="stat-desc">
+            {formatWeight(
+              filterAndSortData(estoqueEntrada, 'entrada')
+                .reduce((total, item) => total + item.quantidade_kg, 0)
+            )}
+          </div>
+        </div>
+
+        {/* Total Estoque Cortes */}
+        <div className="stat bg-base-100 shadow-lg rounded-lg">
+          <div className="stat-figure text-secondary">
+            <div className="text-3xl">🔪</div>
+          </div>
+          <div className="stat-title">Estoque Cortes</div>
+          <div className="stat-value text-secondary">
+            {filterAndSortData(estoqueCortes, 'cortes').length}
+          </div>
+          <div className="stat-desc">
+            {formatWeight(
+              filterAndSortData(estoqueCortes, 'cortes')
+                .reduce((total, item) => total + item.quantidade_kg, 0)
+            )}
+          </div>
+        </div>
+
+        {/* Valor Total */}
+        <div className="stat bg-base-100 shadow-lg rounded-lg">
+          <div className="stat-figure text-accent">
+            <div className="text-3xl">💰</div>
+          </div>
+          <div className="stat-title">Valor Total</div>
+          <div className="stat-value text-accent text-lg">
+            {formatCurrency(
+              [...filterAndSortData(estoqueEntrada, 'entrada'), ...filterAndSortData(estoqueCortes, 'cortes')]
+                .reduce((total, item) => total + item.valor_total, 0)
+            )}
+          </div>
+          <div className="stat-desc">Entrada + Cortes</div>
+        </div>
+
+        {/* Movimentações Recentes */}
+        <div className="stat bg-base-100 shadow-lg rounded-lg">
+          <div className="stat-figure text-info">
+            <div className="text-3xl">📋</div>
+          </div>
+          <div className="stat-title">Movimentações</div>
+          <div className="stat-value text-info">
+            {filterAndSortData(movimentacoes, 'movimentacoes').length}
+          </div>
+          <div className="stat-desc">
+            {movimentacoes.filter(m => {
+              const hoje = new Date();
+              const itemDate = new Date(m.created_at);
+              return hoje.toDateString() === itemDate.toDateString();
+            }).length} hoje
+          </div>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -219,11 +474,21 @@ const Estoque: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {estoqueEntrada.map((item) => (
+                  {filterAndSortData(estoqueEntrada, 'entrada').map((item) => (
                     <tr key={item.id}>
                       <td>{item.id}</td>
                       <td className="font-medium">{item.tipo_peca}</td>
-                      <td>{formatWeight(item.quantidade_kg)}</td>
+                      <td>
+                        <div className="flex items-center gap-2">
+                          {formatWeight(item.quantidade_kg)}
+                          {item.quantidade_kg < 10 && (
+                            <div className="badge badge-warning badge-sm">⚠️ Baixo</div>
+                          )}
+                          {item.quantidade_kg < 5 && (
+                            <div className="badge badge-error badge-sm">🚨 Crítico</div>
+                          )}
+                        </div>
+                      </td>
                       <td>{formatCurrency(item.valor_unitario)}</td>
                       <td>{formatCurrency(item.valor_total)}</td>
                       <td>{formatDateTime(item.created_at)}</td>
@@ -265,11 +530,21 @@ const Estoque: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {estoqueCortes.map((item) => (
+                  {filterAndSortData(estoqueCortes, 'cortes').map((item) => (
                     <tr key={item.id}>
                       <td>{item.id}</td>
                       <td className="font-medium">{item.tipo_corte}</td>
-                      <td>{formatWeight(item.quantidade_kg)}</td>
+                      <td>
+                        <div className="flex items-center gap-2">
+                          {formatWeight(item.quantidade_kg)}
+                          {item.quantidade_kg < 10 && (
+                            <div className="badge badge-warning badge-sm">⚠️ Baixo</div>
+                          )}
+                          {item.quantidade_kg < 5 && (
+                            <div className="badge badge-error badge-sm">🚨 Crítico</div>
+                          )}
+                        </div>
+                      </td>
                       <td>{formatCurrency(item.valor_unitario)}</td>
                       <td>{formatCurrency(item.valor_total)}</td>
                       <td>{formatDateTime(item.created_at)}</td>
@@ -310,7 +585,7 @@ const Estoque: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {movimentacoes.map((mov) => (
+                  {filterAndSortData(movimentacoes, 'movimentacoes').map((mov) => (
                     <tr key={mov.id}>
                       <td>{formatDateTime(mov.created_at)}</td>
                       <td>
