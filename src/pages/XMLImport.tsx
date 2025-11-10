@@ -10,7 +10,7 @@ const isTauriContext = () => {
 };
 
 const XMLImport: React.FC = () => {
-  const { previewXmlFile, validateXmlFile, importXmlFile, loading } = useTauri();
+  const { previewXmlFile, validateXmlFile, importXmlFile, debugDatabaseCounts, loading } = useTauri();
   const { success: showSuccess, error: showError } = useNotifications();
   
   const [selectedFile, setSelectedFile] = useState<string>('');
@@ -135,16 +135,31 @@ const XMLImport: React.FC = () => {
     setImported(null);
   };
 
+  const handleDebugDatabase = async () => {
+    try {
+      const result = await debugDatabaseCounts();
+      alert(`Debug do Banco:\n\n${result}`);
+    } catch (error) {
+      console.error('Erro ao verificar banco:', error);
+      alert('Erro ao verificar banco de dados');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold">📄 Importar XML NFe</h1>
-        {selectedFile && (
-          <button onClick={resetForm} className="btn btn-outline btn-sm">
-            Novo Arquivo
+        <div className="flex items-center space-x-2">
+          <button onClick={handleDebugDatabase} className="btn btn-info btn-sm">
+            🔍 Debug DB
           </button>
-        )}
+          {selectedFile && (
+            <button onClick={resetForm} className="btn btn-outline btn-sm">
+              Novo Arquivo
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Informações sobre a funcionalidade */}

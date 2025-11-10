@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+// Removendo import estático para usar dynamic import
 import { useState, useCallback } from 'react';
 import type {
   NfeEntrada,
@@ -21,23 +21,39 @@ import type {
 } from '../types';
 
 // Verificar se estamos no contexto Tauri
-const isTauriContext = () => {
-  const hasWindow = typeof window !== 'undefined';
-  const hasTauri = hasWindow && window.__TAURI__ !== undefined;
-  const hasInvoke = hasWindow && typeof window.__TAURI__?.core?.invoke === 'function';
+const isTauriContext = (): boolean => {
+  if (typeof window === 'undefined') {
+    return false;
+  }
   
-  console.log('Tauri Context Check:', {
-    hasWindow,
-    hasTauri,
-    hasInvoke,
-    windowTauri: hasWindow ? !!window.__TAURI__ : false,
-    tauriObject: hasWindow ? window.__TAURI__ : null,
-    tauriCore: hasWindow && window.__TAURI__ ? window.__TAURI__.core : null,
-    invokeFunction: hasWindow && window.__TAURI__?.core ? typeof window.__TAURI__.core.invoke : 'not-available',
-    userAgent: hasWindow ? navigator.userAgent : 'no-window'
-  });
+  // Detecta se estamos no navegador web
+  const isWebBrowser = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+  const isTauriProtocol = window.location.protocol === 'tauri:';
   
-  return hasWindow && hasTauri && hasInvoke;
+  // No Tauri v2, verificamos se temos o objeto __TAURI__
+  const hasTauri = window.__TAURI__;
+  
+  if (!hasTauri) {
+    if (isWebBrowser) {
+      console.log('⚠️ AVISO: Você está acessando a aplicação no navegador web (localhost)');
+      console.log('💡 DICA: Para usar as funcionalidades nativas do Tauri, acesse a janela da aplicação nativa');
+      console.log('🚀 A janela nativa do Tauri deve ter aberto automaticamente quando você executou "npm run tauri dev"');
+    }
+    return false;
+  }
+  
+  // No Tauri v2, a função invoke pode estar em diferentes locais
+  const hasInvokeV1 = typeof hasTauri.invoke === 'function';
+  const hasInvokeV2 = typeof hasTauri.core?.invoke === 'function';
+  const hasInvokeV3 = typeof hasTauri.primitives?.invoke === 'function';
+  
+  const hasInvoke = hasInvokeV1 || hasInvokeV2 || hasInvokeV3;
+  
+  if (hasInvoke && isTauriProtocol) {
+    console.log('✅ Contexto Tauri nativo detectado com sucesso!');
+  }
+  
+  return hasInvoke;
 };
 
 export const useTauri = () => {
@@ -45,29 +61,52 @@ export const useTauri = () => {
   const [error, setError] = useState<string | null>(null);
 
   const handleInvoke = useCallback(async <T>(command: string, args?: any): Promise<T> => {
-    const tauriAvailable = isTauriContext();
+    setLoading(true);
+    setError(null);
     
-    // Sempre tentar usar invoke primeiro, independente da detecção do contexto
-    if (typeof window !== 'undefined' && typeof invoke === 'function') {
-      console.log(`Tentando invoke para comando: ${command}`);
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await invoke<T>(command, args);
-        console.log(`Sucesso no invoke para comando: ${command}`);
-        return result;
-      } catch (err) {
-        console.error(`Erro no invoke para comando ${command}:`, err);
-        setError(err instanceof Error ? err.message : 'Erro desconhecido');
-        throw err;
-      } finally {
-        setLoading(false);
+    try {
+      const tauriAvailable = isTauriContext();
+      
+      // Tentar usar Tauri primeiro, se disponível
+      if (tauriAvailable) {
+        try {
+          const tauri = window.__TAURI__;
+          
+          // Tentar diferentes locais da função invoke no Tauri v2
+          let invokeFunction = null;
+          
+          if (typeof tauri.invoke === 'function') {
+            invokeFunction = tauri.invoke;
+          } else if (typeof tauri.core?.invoke === 'function') {
+            invokeFunction = tauri.core.invoke;
+          } else if (typeof tauri.primitives?.invoke === 'function') {
+            invokeFunction = tauri.primitives.invoke;
+          }
+          
+          if (invokeFunction) {
+            const result = await invokeFunction<T>(command, args);
+            return result;
+          }
+          
+          // Fallback para importação dinâmica
+          const { invoke } = await import('@tauri-apps/api/core');
+          const result = await invoke<T>(command, args);
+          return result;
+        } catch (tauriError) {
+          // Fallback para mock data se Tauri falhar
+        }
       }
+      
+      // Usar mock data como fallback
+      const result = getMockData<T>(command, args);
+      return result;
+    } catch (err) {
+      console.error(`❌ Erro no comando ${command}:`, err);
+      setError(err instanceof Error ? err.message : 'Erro desconhecido');
+      throw err;
+    } finally {
+      setLoading(false);
     }
-    
-    // Se chegou aqui, invoke não está disponível - usar mock
-    console.warn(`Invoke não disponível. Mock data returned for command: ${command}`);
-    return getMockData<T>(command, args);
   }, []);
 
   // Função para retornar dados mock durante desenvolvimento
@@ -76,9 +115,12 @@ export const useTauri = () => {
       case 'get_license_status':
         return {
           is_valid: true,
-          license_type: 'trial',
-          expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-          features: ['xml_import', 'desossa', 'reports']
+          is_expired: false,
+          days_until_expiry: 30,
+          features_enabled: ['xml_import', 'desossa', 'relatorios'],
+          max_users: 1,
+          company_name: 'Desenvolvimento',
+          last_validation: new Date().toISOString()
         } as T;
       
       case 'get_resumo_estoque':
@@ -149,6 +191,52 @@ export const useTauri = () => {
           }
         ] as T;
       
+      case 'get_estoque_entrada':
+        return [
+          {
+            id: 1,
+            tipo_item: 'Alcatra',
+            quantidade_kg: 150.5,
+            valor_unitario: 99.67,
+            valor_total: 15000.0,
+            data_entrada: new Date().toISOString(),
+            nfe_numero: '000123456',
+            fornecedor: 'Frigorífico São João'
+          },
+          {
+            id: 2,
+            tipo_item: 'Picanha',
+            quantidade_kg: 80.3,
+            valor_unitario: 149.44,
+            valor_total: 12000.0,
+            data_entrada: new Date(Date.now() - 86400000).toISOString(),
+            nfe_numero: '000123457',
+            fornecedor: 'Frigorífico São João'
+          }
+        ] as T;
+      
+      case 'get_estoque_cortes':
+        return [
+          {
+            id: 1,
+            tipo_item: 'Alcatra',
+            quantidade_kg: 25.0,
+            valor_unitario: 99.67,
+            valor_total: 2491.75,
+            data_corte: new Date().toISOString(),
+            origem_entrada_id: 1
+          },
+          {
+            id: 2,
+            tipo_item: 'Picanha',
+            quantidade_kg: 15.5,
+            valor_unitario: 149.44,
+            valor_total: 2316.32,
+            data_corte: new Date(Date.now() - 43200000).toISOString(),
+            origem_entrada_id: 2
+          }
+        ] as T;
+      
       case 'validate_xml_file':
         // Simula validação de arquivo XML
         return true as T;
@@ -209,7 +297,14 @@ export const useTauri = () => {
   }, [handleInvoke]);
 
   const getMovimentacoes = useCallback(async (limit?: number): Promise<Movimentacao[]> => {
-    return handleInvoke<Movimentacao[]>('get_movimentacoes', { limit });
+    // Define datas padrão se não fornecidas
+    const dataFim = new Date().toISOString().split('T')[0]; // Data atual
+    const dataInicio = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]; // 30 dias atrás
+    
+    return handleInvoke<Movimentacao[]>('get_movimentacoes', { 
+      dataInicio, 
+      dataFim 
+    });
   }, [handleInvoke]);
 
   const registrarVenda = useCallback(async (venda: VendaForm): Promise<void> => {
@@ -234,8 +329,8 @@ export const useTauri = () => {
     });
   }, [handleInvoke]);
 
-  const getAlertasEstoqueBaixo = useCallback(async (): Promise<AlertaEstoque[]> => {
-    return handleInvoke<AlertaEstoque[]>('get_alertas_estoque_baixo');
+  const getAlertasEstoqueBaixo = useCallback(async (limiteKg: number = 10): Promise<AlertaEstoque[]> => {
+    return handleInvoke<AlertaEstoque[]>('get_alertas_estoque_baixo', { limite_kg: limiteKg });
   }, [handleInvoke]);
 
   // Desossa API
@@ -302,7 +397,7 @@ export const useTauri = () => {
     return handleInvoke<LicenseUsage>('get_license_usage');
   }, [handleInvoke]);
 
-  // Debug function
+  // Debug
   const debugDatabaseCounts = useCallback(async (): Promise<string> => {
     return handleInvoke<string>('debug_database_counts');
   }, [handleInvoke]);

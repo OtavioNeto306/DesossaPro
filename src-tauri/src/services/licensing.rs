@@ -109,11 +109,15 @@ impl LicensingService {
         // Verifica se precisa revalidar (a cada 24 horas)
         let should_revalidate = now.signed_duration_since(last_validation) > Duration::hours(24);
 
+        // Carrega recursos habilitados do banco
+        let features_enabled = self.get_features_from_db(pool, licenca.id).await
+            .unwrap_or_else(|_| vec!["xml_import".to_string(), "desossa".to_string()]);
+
         let mut license_status = LicenseStatus {
             is_valid: licenca.status == "ativa",
             is_expired: false,
             days_until_expiry: None,
-            features_enabled: vec![], // Simplificado por enquanto
+            features_enabled,
             max_users: 1, // Valor padrão
             company_name: licenca.empresa.clone().unwrap_or_default(),
             last_validation,
@@ -253,13 +257,30 @@ impl LicensingService {
             .await?
             .ok_or_else(|| anyhow!("Nenhuma licença ativa encontrada"))?;
 
+        // Parse manual da data para lidar com formato de string
+        let ultima_sincronizacao = if let Some(date_str) = row.get::<Option<String>, _>("ultima_sincronizacao") {
+            // Tenta fazer parse da data no formato "YYYY-MM-DD HH:MM:SS"
+            match chrono::NaiveDateTime::parse_from_str(&date_str, "%Y-%m-%d %H:%M:%S") {
+                Ok(naive_dt) => Some(naive_dt.and_utc()),
+                Err(_) => {
+                    // Se falhar, tenta outros formatos comuns
+                    match chrono::DateTime::parse_from_rfc3339(&date_str) {
+                        Ok(dt) => Some(dt.with_timezone(&Utc)),
+                        Err(_) => None,
+                    }
+                }
+            }
+        } else {
+            None
+        };
+
         Ok(Licenca {
             id: row.get("id"),
             chave: row.get("chave"),
             empresa: row.get("empresa"),
             validade: row.get("validade"),
             status: row.get("status"),
-            ultima_sincronizacao: row.get("ultima_sincronizacao"),
+            ultima_sincronizacao,
         })
     }
 
@@ -303,6 +324,30 @@ impl LicensingService {
 
     pub fn is_feature_enabled(&self, features: &[String], feature_name: &str) -> bool {
         features.iter().any(|f| f == feature_name)
+    }
+
+    async fn get_features_from_db(&self, pool: &SqlitePool, license_id: i64) -> Result<Vec<String>> {
+        let query = "SELECT recursos_habilitados FROM licencas WHERE id = ?";
+        
+        let row = sqlx::query(query)
+            .bind(license_id)
+            .fetch_optional(pool)
+            .await?;
+
+        if let Some(row) = row {
+            if let Some(features_json) = row.get::<Option<String>, _>("recursos_habilitados") {
+                match serde_json::from_str::<Vec<String>>(&features_json) {
+                    Ok(features) => return Ok(features),
+                    Err(_) => {
+                        // Se falhar o parse, retorna recursos básicos
+                        return Ok(vec!["xml_import".to_string(), "desossa".to_string()]);
+                    }
+                }
+            }
+        }
+
+        // Se não encontrar dados, retorna recursos básicos
+        Ok(vec!["xml_import".to_string(), "desossa".to_string()])
     }
 }
 

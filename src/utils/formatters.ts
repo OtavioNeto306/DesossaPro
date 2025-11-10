@@ -28,7 +28,16 @@ export const formatDate = (dateString: string): string => {
 
 // Formatação de data e hora
 export const formatDateTime = (dateString: string): string => {
+  if (!dateString) return '-';
+  
   const date = new Date(dateString);
+  
+  // Verificar se a data é válida
+  if (isNaN(date.getTime())) {
+    console.warn('Data inválida recebida:', dateString);
+    return '-';
+  }
+  
   return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: '2-digit',

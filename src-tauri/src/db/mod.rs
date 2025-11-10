@@ -49,7 +49,14 @@ async fn create_tables(pool: &SqlitePool) -> Result<()> {
             empresa TEXT,
             validade DATE,
             status TEXT DEFAULT 'ativa',
-            ultima_sincronizacao DATETIME
+            ultima_sincronizacao DATETIME,
+            chave_licenca TEXT,
+            machine_id TEXT,
+            data_expiracao TEXT,
+            max_usuarios INTEGER DEFAULT 1,
+            recursos_habilitados TEXT,
+            ativa BOOLEAN DEFAULT 1,
+            ultima_validacao TEXT
         )
         "#,
     )
@@ -208,6 +215,41 @@ async fn insert_initial_data(pool: &SqlitePool) -> Result<()> {
         }
 
         println!("Receitas de desossa inseridas com sucesso!");
+    }
+
+    // Inicializa licença básica de desenvolvimento se não existir
+    let license_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM licencas")
+        .fetch_one(pool)
+        .await?;
+
+    if license_count == 0 {
+        let basic_features = serde_json::to_string(&vec![
+            "xml_import",
+            "desossa",
+            "estoque_avancado",
+            "relatorios"
+        ])?;
+
+        sqlx::query(
+            r#"
+            INSERT INTO licencas (
+                chave, empresa, status, chave_licenca, machine_id,
+                max_usuarios, recursos_habilitados, ativa
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            "#
+        )
+        .bind("dev_license_key_123456")
+        .bind("Desenvolvimento")
+        .bind("ativa")
+        .bind("dev_license_key_123456")
+        .bind("dev-machine-001")
+        .bind(1)
+        .bind(&basic_features)
+        .bind(true)
+        .execute(pool)
+        .await?;
+
+        println!("Licença básica de desenvolvimento inicializada!");
     }
 
     Ok(())

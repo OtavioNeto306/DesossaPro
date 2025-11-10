@@ -18,7 +18,7 @@ const Layout: React.FC<LayoutProps> = ({ children, currentPage, onNavigate }) =>
     { label: 'Importar XML', path: 'xml-import', icon: '📄', feature: 'xml_import' },
     { label: 'Estoque', path: 'estoque', icon: '📦' },
     { label: 'Desossa', path: 'desossa', icon: '🥩', feature: 'desossa' },
-    { label: 'Relatórios', path: 'relatorios', icon: '📈', feature: 'reports' },
+    { label: 'Relatórios', path: 'relatorios', icon: '📈', feature: 'relatorios' },
     { label: 'Licenciamento', path: 'licenciamento', icon: '🔑' },
   ];
 
@@ -37,7 +37,7 @@ const Layout: React.FC<LayoutProps> = ({ children, currentPage, onNavigate }) =>
 
   const isFeatureEnabled = (feature?: string): boolean => {
     if (!feature) return true;
-    return licenseStatus?.features.includes(feature) || false;
+    return licenseStatus?.features_enabled?.includes(feature) || false;
   };
 
   const getStatusColor = (): string => {

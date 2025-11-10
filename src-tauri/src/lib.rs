@@ -24,6 +24,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // Verifica se a janela principal foi criada e força visibilidade
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            
             // Inicializa o banco de dados
             tauri::async_runtime::block_on(async {
                 match db::init_database().await {
@@ -37,6 +43,7 @@ pub fn run() {
                     }
                 }
             });
+            
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

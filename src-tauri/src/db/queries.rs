@@ -68,7 +68,7 @@ pub async fn insert_estoque_entrada(pool: &SqlitePool, estoque: CreateEstoqueEnt
         "#
     )
     .bind(estoque.id_nfe)
-    .bind(&estoque.tipo_peca)
+    .bind(estoque.tipo_peca.as_deref())
     .bind(estoque.quantidade_kg)
     .bind(estoque.valor_total)
     .bind(&estoque.data_entrada)

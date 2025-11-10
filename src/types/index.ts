@@ -88,10 +88,12 @@ export interface ReceitaDesossa {
 // Tipos para Licenciamento
 export interface LicenseStatus {
   is_valid: boolean;
-  license_key?: string;
-  expires_at?: string;
-  features: string[];
-  status: string;
+  is_expired: boolean;
+  days_until_expiry?: number;
+  features_enabled: string[];
+  max_users: number;
+  company_name: string;
+  last_validation: string;
 }
 
 export interface LicenseResponse {
